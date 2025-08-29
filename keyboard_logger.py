@@ -12,8 +12,8 @@ from constants import (KEYBOARD_LOG_INTERVAL,
 class KeyboardLogger(InputLogger):
 
 
-    def __init__(self):
-        super().__init__(KEYBOARD_LOG_INTERVAL)
+    def __init__(self, log_format='json'):
+        super().__init__(KEYBOARD_LOG_INTERVAL, log_format=log_format)
         
 
 
@@ -54,9 +54,28 @@ class KeyboardLogger(InputLogger):
         
     def run(self):
 
-        print_message("===== Start Recording Mouse Input =====")
+        print_message("===== Start Recording Keyboard Input =====")
 
         self.save_log_every_timeframe(KEYBOARD_LOG_FILENAME)
-        keyboard_listener = keyboard.Listener(on_press=self.on_press, on_release = self.on_release)
-        with keyboard_listener:
-            keyboard_listener.join()
+        
+        keyboard_listener = keyboard.Listener(
+            on_press=self.on_press, 
+            on_release=self.on_release
+        )
+        
+        try:
+            keyboard_listener.start()
+            
+            # Wait for stop event
+            while not self._stop_event.is_set():
+                self._stop_event.wait(timeout=0.1)
+            
+        except Exception as e:
+            print_message(f"Keyboard logger error: {e}")
+        finally:
+            try:
+                keyboard_listener.stop()
+            except:
+                pass
+            self.stop_logging()
+            print_message("===== Keyboard Input Recording Stopped =====")
