@@ -12,8 +12,11 @@ from constants import (IMAGE_DIR,
 
 
 class ScreenshotLogger(threading.Thread):
-    def __init__(self):
+    def __init__(self, log_format='json'):
         threading.Thread.__init__(self)
+        self._stop_event = threading.Event()
+        self.screenshot_timer = None
+        self.log_format = log_format
 
 
     def take_screenshot(self):
@@ -23,8 +26,17 @@ class ScreenshotLogger(threading.Thread):
 
     
     def take_screenshot_every_timeframe(self):
-        threading.Timer(SCREENSHOT_INTERVAL, self.take_screenshot_every_timeframe).start()
+        if self._stop_event.is_set():
+            return
+        self.screenshot_timer = threading.Timer(SCREENSHOT_INTERVAL, self.take_screenshot_every_timeframe)
+        self.screenshot_timer.start()
         self.take_screenshot()
+    
+    def stop_logging(self):
+        """Stop the screenshot logger"""
+        self._stop_event.set()
+        if self.screenshot_timer:
+            self.screenshot_timer.cancel()
 
 
     def save_image(self, screenshot):
@@ -51,6 +63,17 @@ class ScreenshotLogger(threading.Thread):
 
 
     def run(self):
-        print_message("===== Start Recording Screenshot =====")
-        self.take_screenshot_every_timeframe()
+        try:
+            print_message("===== Start Recording Screenshot =====")
+            self.take_screenshot_every_timeframe()
+            
+            # Wait for stop event
+            while not self._stop_event.is_set():
+                self._stop_event.wait(timeout=1.0)
+                
+        except Exception as e:
+            print_message(f"Screenshot logger error: {e}")
+        finally:
+            self.stop_logging()
+            print_message("===== Screenshot Recording Stopped =====")
 

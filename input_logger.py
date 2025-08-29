@@ -9,11 +9,13 @@ from constants import DEFAULT_LOG_MODE, LOG_DIR
 class InputLogger(threading.Thread):
     
 
-    def __init__(self, time_interval=10):
+    def __init__(self, time_interval=10, log_format='json'):
         threading.Thread.__init__(self)
         self._stop_event = threading.Event()
         self.interval = time_interval
         self.log = Log()
+        self.save_timer = None
+        self.log_format = log_format  # 'json', 'txt', or 'both'
 
 
     def add_record(self, button, is_on_press, coordinates=[0.0,0.0]):
@@ -22,9 +24,42 @@ class InputLogger(threading.Thread):
         self.log.append_log(record)
 
 
-    def save_log_every_timeframe(self, filename, mode=DEFAULT_LOG_MODE):
-        threading.Timer(self.interval, self.save_log_every_timeframe, [filename]).start()
-        self.save_log(LOG_DIR + filename, mode)
+    def save_log_every_timeframe(self, filename, mode=None):
+        if self._stop_event.is_set():
+            return
+        self.save_timer = threading.Timer(self.interval, self.save_log_every_timeframe, [filename, mode])
+        self.save_timer.start()
+        # Determine which formats to save
+        fmt = mode if mode else self.log_format
+        if fmt == 'json':
+            self.save_log(LOG_DIR + filename, 'json')
+        elif fmt == 'txt':
+            self.save_log(LOG_DIR + 'textfile/' + filename, 'text')
+        elif fmt == 'both':
+            self.save_log(LOG_DIR + filename, 'json')
+            self.save_log(LOG_DIR + 'textfile/' + filename, 'text')
+
+
+    def stop_logging(self):
+        """Stop the logger and save final log"""
+        self._stop_event.set()
+        if self.save_timer:
+            self.save_timer.cancel()
+        # Save any remaining logs
+        if self.log.records:
+            ts = get_timestamp()
+            fmt = self.log_format
+            if fmt == 'json':
+                filename = self.generate_filename(ts, "final_log", 'json')
+                self.save_log(LOG_DIR + filename, 'json')
+            elif fmt == 'txt':
+                filename = self.generate_filename(ts, "final_log", 'text')
+                self.save_log(LOG_DIR + 'textfile/' + filename, 'text')
+            elif fmt == 'both':
+                filename_json = self.generate_filename(ts, "final_log", 'json')
+                filename_txt = self.generate_filename(ts, "final_log", 'text')
+                self.save_log(LOG_DIR + filename_json, 'json')
+                self.save_log(LOG_DIR + 'textfile/' + filename_txt, 'text')
 
 
     def save_log(self, filename, mode=DEFAULT_LOG_MODE):

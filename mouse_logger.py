@@ -8,8 +8,8 @@ from constants import (MOUSE_LOG_INTERVAL,
                     MOUSE_LOG_FILENAME,)
 
 class MouseLogger(InputLogger):
-    def __init__(self):
-        super().__init__(MOUSE_LOG_INTERVAL)
+    def __init__(self, log_format='json'):
+        super().__init__(MOUSE_LOG_INTERVAL, log_format=log_format)
         
     
     def on_move(self, x, y):
@@ -29,10 +29,26 @@ class MouseLogger(InputLogger):
         print_message("===== Start Recording Mouse Input =====")
 
         self.save_log_every_timeframe(MOUSE_LOG_FILENAME)
-        mouse_listener = mouse.Listener(
-        on_move=self.on_move,
-        on_click=self.on_click,
-        on_scroll=self.on_scroll)
         
-        with mouse_listener:
-            mouse_listener.join()
+        mouse_listener = mouse.Listener(
+            on_move=self.on_move,
+            on_click=self.on_click,
+            on_scroll=self.on_scroll
+        )
+        
+        try:
+            mouse_listener.start()
+            
+            # Wait for stop event
+            while not self._stop_event.is_set():
+                self._stop_event.wait(timeout=0.1)
+            
+        except Exception as e:
+            print_message(f"Mouse logger error: {e}")
+        finally:
+            try:
+                mouse_listener.stop()
+            except:
+                pass
+            self.stop_logging()
+            print_message("===== Mouse Input Recording Stopped =====")
